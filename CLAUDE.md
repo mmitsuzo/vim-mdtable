@@ -12,7 +12,7 @@ A Vim plugin that aligns and compacts Markdown tables. This file is both the spe
 
 - Write legacy Vim script that runs on Vim 8.2 or later and on Neovim. Do not use Vim9 script or Lua.
 - Do not depend on external commands (such as `column`) or on other plugins.
-- Write code comments, messages, `doc/`, `README.md` and commit messages in English. Report to the user in Japanese.
+- Write code comments, messages, `doc/`, `README.md` and commit messages in English.
 
 ## Layout
 
