@@ -147,6 +147,7 @@ Implement in this order. At the end of each step, make sure all tests pass, repo
 
 - If something is not covered by the specification, or the specification contradicts itself, ask instead of guessing.
 - Commit only when the user asks.
+- End every commit message you write with a `Co-Authored-By:` trailer for Claude.
 
 ## Out of scope for now
 
