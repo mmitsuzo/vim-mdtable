@@ -104,3 +104,8 @@ powershell -File test/run.ps1   # Windows
 - Moving between cells, and cell text objects.
 - Adding, deleting or swapping columns.
 - Converting from CSV.
+
+## Acknowledgements
+
+This plugin was developed with the assistance of Claude Code.
+
