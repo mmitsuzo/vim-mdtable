@@ -93,11 +93,11 @@ and full-width spaces, are kept. If the trailing "|" of a line is missing, it
 is added.
 
 Delimiter row ~
-The second line is the delimiter row if each of its cells consists of one or
-more "-", optionally with a ":" at either end (for example "---", ":--",
-":-:" and "--:"). A ":" on the left means left alignment, on the right means
-right alignment, and on both ends means center alignment. "---" on the third
-line or later is ordinary cell content.
+The second line is the delimiter row if it has at least one cell and each of
+its cells consists of one or more "-", optionally with a ":" at either end
+(for example "---", ":--", ":-:" and "--:"). A ":" on the left means left
+alignment, on the right means right alignment, and on both ends means center
+alignment. "---" on the third line or later is ordinary cell content.
 
 Rows with a different number of cells ~
 Cells are never deleted. The number of cells in the header row and in the
