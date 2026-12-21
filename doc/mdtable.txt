@@ -1,0 +1,182 @@
+*mdtable.txt*	Align and compact Markdown tables
+
+==============================================================================
+CONTENTS						*mdtable-contents*
+
+  1. Introduction		|mdtable-introduction|
+  2. Commands			|mdtable-commands|
+  3. Mappings			|mdtable-mappings|
+  4. Options			|mdtable-options|
+  5. Tables			|mdtable-tables|
+  6. Aligning			|mdtable-align|
+  7. Compacting			|mdtable-compact|
+  8. Auto-align			|mdtable-auto-align|
+  9. Limitations		|mdtable-limitations|
+
+==============================================================================
+1. Introduction					*mdtable* *mdtable-introduction*
+
+mdtable aligns and compacts Markdown tables.
+
+- Align: line up the "|" characters so that a table is easy to read.
+- Compact: remove extra spaces so that Git diffs stay small.
+- Auto-align: align the table when leaving Insert mode (opt-in).
+
+Requirements: Vim 8.2 or later, or Neovim. No external commands or other
+plugins are needed.
+
+==============================================================================
+2. Commands						*mdtable-commands*
+
+							*:MdTableAlign*
+:MdTableAlign		Align the table under the cursor. See |mdtable-align|.
+
+							*:MdTableCompact*
+:MdTableCompact		Compact the table under the cursor. See
+			|mdtable-compact|.
+
+If the cursor is not on a table, a warning is shown and the buffer is left
+unchanged. In a buffer where 'modifiable' is off, a one-line error message is
+shown and nothing else happens.
+
+If the result is identical to the table, the buffer is not changed and is not
+marked as modified. Otherwise a single |u| undoes the change.
+
+The cursor stays on the same character of the same cell. When it is not on a
+character of a cell's text:
+- on a "|": it stays on the same "|", counted from the left;
+- on a blank around a cell's text: it moves to the nearest character of it;
+- in an empty cell: it moves to just after the cell's left "|";
+- in the indentation: it moves to the first "|".
+
+Registers, the search pattern and options are not changed.
+
+==============================================================================
+3. Mappings						*mdtable-mappings*
+
+No key mappings are defined by default. Map these to keys of your choice:
+
+						*<Plug>(mdtable-align)*
+<Plug>(mdtable-align)	Normal mode: same as |:MdTableAlign|.
+
+						*<Plug>(mdtable-compact)*
+<Plug>(mdtable-compact)	Normal mode: same as |:MdTableCompact|.
+
+Example: >
+	nmap <leader>t <Plug>(mdtable-align)
+	nmap <leader>T <Plug>(mdtable-compact)
+<
+==============================================================================
+4. Options						*mdtable-options*
+
+						*g:mdtable_auto_align*
+g:mdtable_auto_align	Set to 1 to enable |mdtable-auto-align|. It is
+			checked each time Insert mode is left, so it can be
+			changed at any time.
+			Default: 0 >
+	let g:mdtable_auto_align = 1
+<
+==============================================================================
+5. Tables						*mdtable-tables*
+
+A table is the block of contiguous lines around the cursor that start with
+"|", optionally after indentation (lines matching "^\s*|"). Every line of the
+result gets the indentation of the first line.
+
+Cells ~
+Only a "|" that is not immediately preceded by "\" separates cells. "\|" is
+kept as cell content. A "|" inside a code span (`...`) also separates cells,
+as in GitHub Flavored Markdown.
+
+Spaces and tabs are stripped from both ends of a cell. Spaces inside a cell,
+and full-width spaces, are kept. If the trailing "|" of a line is missing, it
+is added.
+
+Delimiter row ~
+The second line is the delimiter row if each of its cells consists of one or
+more "-", optionally with a ":" at either end (for example "---", ":--",
+":-:" and "--:"). A ":" on the left means left alignment, on the right means
+right alignment, and on both ends means center alignment. "---" on the third
+line or later is ordinary cell content.
+
+Rows with a different number of cells ~
+Cells are never deleted. The number of cells in the header row and in the
+delimiter row is never changed. When aligning, body rows that are shorter
+than the header get empty cells; rows that are longer than the header keep
+their extra cells, and no columns are added to other rows to match them. When
+compacting, no cells are added or removed.
+
+==============================================================================
+6. Aligning						*mdtable-align*
+
+Aligning pads every cell so that the "|" characters line up:
+
+- Column width is measured in display cells (|strdisplaywidth()|), so
+  full-width characters line up. The minimum width is 3. The dashes of the
+  delimiter row do not count.
+- The dashes of the delimiter row are extended to the column width, keeping
+  each ":".
+- Header and body cells are aligned left, center or right as the delimiter
+  row says; left when it says nothing. When centering leaves an odd number
+  of spaces, the extra space goes on the right.
+- A table without a delimiter row is aligned with every column left-aligned.
+
+Example: >
+	| 名前 | 値 | 備考 |
+	|:--|:-:|--:|
+	| りんご | 1 |  |
+	| b | 100000 | a \| b |
+	| c |
+<
+becomes: >
+	| 名前   |   値   |   備考 |
+	| :----- | :----: | -----: |
+	| りんご |   1    |        |
+	| b      | 100000 | a \| b |
+	| c      |        |        |
+<
+==============================================================================
+7. Compacting						*mdtable-compact*
+
+Compacting puts exactly one space on each side of every "|". An empty cell
+becomes two spaces ("|  |"). Each delimiter row cell is shortened to "---",
+":--", ":-:" or "--:".
+
+The example in |mdtable-align| becomes: >
+	| 名前 | 値 | 備考 |
+	| :-- | :-: | --: |
+	| りんご | 1 |  |
+	| b | 100000 | a \| b |
+	| c |
+<
+Compacting and then aligning gives the same result as aligning directly.
+
+==============================================================================
+8. Auto-align						*mdtable-auto-align*
+
+When |g:mdtable_auto_align| is 1, the table under the cursor is aligned when
+leaving Insert mode in a buffer whose 'filetype' is exactly "markdown".
+
+Only tables whose second line is a delimiter row are aligned, and only
+outside fenced code blocks. Otherwise nothing happens and no message is
+shown. Nothing happens either when 'modifiable' is off.
+
+A fenced code block follows CommonMark: it opens with at least three "`" or
+"~" indented by at most three spaces, and closes with a line of the same
+character that is at least as long, followed only by blanks. A "`" fence
+whose info string contains a "`" is not a fence. A fence that is never
+closed runs to the end of the buffer.
+
+A single |u| after leaving Insert mode undoes both the text inserted and the
+alignment. If Insert mode did not change the buffer, |u| undoes only the
+alignment.
+
+==============================================================================
+9. Limitations						*mdtable-limitations*
+
+- Tables inside blockquotes (">") and tables whose rows do not start with
+  "|" are not recognized.
+- Fences inside blockquotes or list items are not recognized as fenced code
+  blocks by |mdtable-auto-align|.
+
+ vim:tw=78:ts=8:noet:ft=help:norl:
