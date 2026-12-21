@@ -12,6 +12,7 @@ scriptencoding utf-8
 
 let s:root = fnamemodify(expand('<sfile>:p'), ':h:h')
 let &runtimepath = s:root . ',' . &runtimepath
+runtime plugin/mdtable.vim
 
 let s:output = []
 let s:failed = 0

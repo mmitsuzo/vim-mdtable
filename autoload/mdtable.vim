@@ -193,5 +193,114 @@ function! mdtable#range(lnum) abort
   return [first, last]
 endfunction
 
+" Return the 0-based byte indices of the delimiter '|'s in a line.
+function! s:delim_positions(line) abort
+  let positions = []
+  let i = match(a:line, s:DELIM_PAT)
+  while i >= 0
+    call add(positions, i)
+    let i = match(a:line, s:DELIM_PAT, i + 1)
+  endwhile
+  return positions
+endfunction
+
+" Describe where byte index col of a table line is, in a way that survives
+" reformatting:
+"   {'delim': k}            on the k-th delimiter
+"   {'cell': k, 'char': n}  on the n-th character of the k-th cell's text
+" A position in the indentation counts as the first delimiter. A position in
+" the blanks around a cell's text counts as the nearest character of it.
+function! s:cursor_location(line, col) abort
+  let d = s:delim_positions(a:line)
+  if empty(d) || a:col <= d[0]
+    return {'delim': 0}
+  endif
+  let k = len(filter(copy(d), 'v:val <= a:col')) - 1
+  if d[k] == a:col
+    return {'delim': k}
+  endif
+  let start = d[k] + 1
+  let raw = strpart(a:line, start, (k + 1 < len(d) ? d[k + 1] : len(a:line)) - start)
+  let text = s:trim(raw)
+  let offset = a:col - start - len(matchstr(raw, '^[ \t]*'))
+  if offset <= 0 || empty(text)
+    let char = 0
+  elseif offset >= len(text)
+    let char = strchars(text, 1) - 1
+  else
+    let char = strchars(strpart(text, 0, offset), 1)
+  endif
+  return {'cell': k, 'char': char}
+endfunction
+
+" Return the byte index in line of a location from s:cursor_location().
+function! s:location_col(line, loc) abort
+  let d = s:delim_positions(a:line)
+  if empty(d)
+    return 0
+  endif
+  if has_key(a:loc, 'delim')
+    return d[min([a:loc.delim, len(d) - 1])]
+  endif
+  let k = a:loc.cell
+  " Blanks after the trailing '|' are not a cell.
+  if k + 1 >= len(d)
+    return d[-1]
+  endif
+  let start = d[k] + 1
+  let raw = strpart(a:line, start, d[k + 1] - start)
+  let text = s:trim(raw)
+  if empty(text)
+    return start
+  endif
+  let char = min([a:loc.char, strchars(text, 1) - 1])
+  return start + len(matchstr(raw, '^[ \t]*')) + byteidx(text, char)
+endfunction
+
+function! s:warn(msg) abort
+  echohl WarningMsg
+  echomsg 'mdtable: ' . a:msg
+  echohl None
+endfunction
+
+function! s:error(msg) abort
+  echohl ErrorMsg
+  echomsg 'mdtable: ' . a:msg
+  echohl None
+endfunction
+
+" Format the table under the cursor with Func, a function that takes and
+" returns a list of lines.
+function! s:format(Func) abort
+  if !&modifiable
+    call s:error("Cannot change the buffer: 'modifiable' is off")
+    return
+  endif
+  let [first, last] = mdtable#range(line('.'))
+  if first == 0
+    call s:warn('No table under the cursor')
+    return
+  endif
+  let lines = getline(first, last)
+  let new = a:Func(lines)
+  if new ==# lines
+    return
+  endif
+  let lnum = line('.')
+  let loc = s:cursor_location(getline(lnum), col('.') - 1)
+  call setline(first, new)
+  call cursor(lnum, s:location_col(new[lnum - first], loc) + 1)
+endfunction
+
+" Align the table under the cursor.
+function! mdtable#align() abort
+  call s:format(function('mdtable#align_lines'))
+endfunction
+
+" Compact the table under the cursor.
+function! mdtable#compact() abort
+  call s:format(function('mdtable#compact_lines'))
+endfunction
+
 let &cpo = s:save_cpo
 unlet s:save_cpo
