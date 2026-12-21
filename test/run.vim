@@ -32,9 +32,16 @@ function! s:run_file(file) abort
     let v:errors = []
     try
       enew!
+      if exists('*SetUp')
+        call SetUp()
+      endif
       call call(name, [])
     catch
       call add(v:errors, 'Exception: ' . v:exception . ' @ ' . v:throwpoint)
+    finally
+      if exists('*TearDown')
+        call TearDown()
+      endif
     endtry
     if empty(v:errors)
       call add(s:output, 'PASS ' . name)
@@ -46,6 +53,11 @@ function! s:run_file(file) abort
       endfor
     endif
     execute 'delfunction' name
+  endfor
+  for name in ['SetUp', 'TearDown']
+    if exists('*' . name)
+      execute 'delfunction' name
+    endif
   endfor
 endfunction
 

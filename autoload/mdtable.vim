@@ -282,14 +282,24 @@ function! s:format(Func) abort
     return
   endif
   let lines = getline(first, last)
-  let new = a:Func(lines)
-  if new ==# lines
+  call s:replace(first, lines, a:Func(lines), 0)
+endfunction
+
+" Replace the table lines starting at line first with new, keeping the
+" cursor on the same character of the same cell. Nothing is written if new
+" equals lines. If join is set, the change joins the previous undo block.
+function! s:replace(first, lines, new, join) abort
+  if a:new ==# a:lines
     return
   endif
   let lnum = line('.')
   let loc = s:cursor_location(getline(lnum), col('.') - 1)
-  call setline(first, new)
-  call cursor(lnum, s:location_col(new[lnum - first], loc) + 1)
+  if a:join
+    " Fails after an undo; the change then gets its own undo block.
+    silent! undojoin
+  endif
+  call setline(a:first, a:new)
+  call cursor(lnum, s:location_col(a:new[lnum - a:first], loc) + 1)
 endfunction
 
 " Align the table under the cursor.
@@ -300,6 +310,60 @@ endfunction
 " Compact the table under the cursor.
 function! mdtable#compact() abort
   call s:format(function('mdtable#compact_lines'))
+endfunction
+
+" Return 1 if line lnum is inside a fenced code block (CommonMark rules:
+" an opening fence is at least three '`' or '~' indented by at most three
+" spaces; it is closed by a fence of the same character that is at least as
+" long and has nothing but blanks after it; an unclosed fence runs to the end
+" of the buffer).
+function! mdtable#in_fence(lnum) abort
+  let fence = ''
+  for line in getline(1, a:lnum - 1)
+    if empty(fence)
+      let fence = matchstr(line, '^ \{0,3}\zs\(`\{3,}\|\~\{3,}\)')
+      " The info string of a backtick fence cannot contain a backtick.
+      if fence[0] ==# '`' && stridx(line, '`', matchend(line, '^ *`\+')) >= 0
+        let fence = ''
+      endif
+    else
+      let char = fence[0] ==# '~' ? '\~' : '`'
+      if line =~# '^ \{0,3}' . char . '\{' . len(fence) . ',}[ \t]*$'
+        let fence = ''
+      endif
+    endif
+  endfor
+  return !empty(fence)
+endfunction
+
+" [bufnr, b:changedtick] when Insert mode was entered.
+let s:insert_start = [-1, -1]
+
+" Called on InsertEnter when auto-align is enabled.
+function! mdtable#insert_enter() abort
+  let s:insert_start = [bufnr('%'), b:changedtick]
+endfunction
+
+" Called on InsertLeave when auto-align is enabled. Align the table under the
+" cursor if its second line is a delimiter row and it is not inside a fenced
+" code block. Otherwise do nothing, silently. If Insert mode changed the
+" buffer, the alignment joins that change's undo block.
+function! mdtable#insert_leave() abort
+  let changed = s:insert_start[0] == bufnr('%')
+        \ && s:insert_start[1] != b:changedtick
+  let s:insert_start = [-1, -1]
+  if !&modifiable
+    return
+  endif
+  let [first, last] = mdtable#range(line('.'))
+  if first == 0
+    return
+  endif
+  let lines = getline(first, last)
+  if !mdtable#parse(lines).has_delim || mdtable#in_fence(first)
+    return
+  endif
+  call s:replace(first, lines, mdtable#align_lines(lines), changed)
 endfunction
 
 let &cpo = s:save_cpo
