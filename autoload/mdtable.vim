@@ -1,4 +1,4 @@
-" autoload/mdtable.vim - Align and compact Markdown tables.
+" autoload/mdtable.vim - Align, compact and create Markdown tables.
 
 let s:save_cpo = &cpo
 set cpo&vim
@@ -285,21 +285,34 @@ function! s:format(Func) abort
   call s:replace(first, lines, a:Func(lines), 0)
 endfunction
 
-" Replace the table lines starting at line first with new, keeping the
-" cursor on the same character of the same cell. Nothing is written if new
-" equals lines. If join is set, the change joins the previous undo block.
-function! s:replace(first, lines, new, join) abort
+" Replace the lines starting at line first with new, which may have a
+" different number of lines. Nothing is written if new equals lines. If join
+" is set, the change joins the previous undo block.
+" Without the optional [lnum, col] argument, the cursor stays on the same
+" character of the same cell, which needs new to have as many lines as lines.
+" With it, the cursor is put there.
+function! s:replace(first, lines, new, join, ...) abort
   if a:new ==# a:lines
     return
   endif
   let lnum = line('.')
-  let loc = s:cursor_location(getline(lnum), col('.') - 1)
+  let loc = a:0 ? {} : s:cursor_location(getline(lnum), col('.') - 1)
   if a:join
     " Fails after an undo; the change then gets its own undo block.
     silent! undojoin
   endif
-  call setline(a:first, a:new)
-  call cursor(lnum, s:location_col(a:new[lnum - a:first], loc) + 1)
+  let n = len(a:lines)
+  call setline(a:first, a:new[: n - 1])
+  if len(a:new) > n
+    call append(a:first + n - 1, a:new[n :])
+  elseif len(a:new) < n
+    call deletebufline(bufnr('%'), a:first + len(a:new), a:first + n - 1)
+  endif
+  if a:0
+    call cursor(a:1[0], a:1[1])
+  else
+    call cursor(lnum, s:location_col(a:new[lnum - a:first], loc) + 1)
+  endif
 endfunction
 
 " Align the table under the cursor.
@@ -310,6 +323,148 @@ endfunction
 " Compact the table under the cursor.
 function! mdtable#compact() abort
   call s:format(function('mdtable#compact_lines'))
+endfunction
+
+" --- Converting from CSV and TSV ---
+
+" A line that is skipped when converting.
+let s:BLANK_PAT = '^[ \t]*$'
+
+" Split one CSV line into fields, following RFC 4180 with separator sep: a
+" field that starts with '"' is quoted, and '""' inside it is one '"'. Text
+" after the closing quote is kept as it is. A '"' inside an unquoted field is
+" an ordinary character. Throws 'mdtable: ...' if a quoted field is not
+" closed on the line.
+function! mdtable#parse_csv_line(line, sep) abort
+  let fields = []
+  let field = ''
+  " 'start' of a field, 'plain' (unquoted), 'quoted', or 'quote' (a '"' was
+  " just seen inside a quoted field).
+  let state = 'start'
+  for c in split(a:line, '\zs')
+    if state ==# 'quoted'
+      if c ==# '"'
+        let state = 'quote'
+      else
+        let field .= c
+      endif
+    elseif c ==# a:sep
+      call add(fields, field)
+      let field = ''
+      let state = 'start'
+    elseif state ==# 'start' && c ==# '"'
+      let state = 'quoted'
+    elseif state ==# 'quote' && c ==# '"'
+      let field .= c
+      let state = 'quoted'
+    else
+      let field .= c
+      let state = 'plain'
+    endif
+  endfor
+  if state ==# 'quoted'
+    throw 'mdtable: Quoted fields that span lines are not supported'
+  endif
+  call add(fields, field)
+  return fields
+endfunction
+
+" Split one TSV line into fields. Quotes have no special meaning.
+function! mdtable#parse_tsv_line(line) abort
+  return split(a:line, "\t", 1)
+endfunction
+
+" Return an aligned table built from rows, a list of field lists. The first
+" row is the header. Every row gets as many cells as the longest one, '|' in
+" a field becomes '\|', and a delimiter row of '---' is added.
+function! mdtable#from_rows(rows) abort
+  if empty(a:rows)
+    return []
+  endif
+  let ncols = max(map(copy(a:rows), 'len(v:val)'))
+  let lines = []
+  for fields in a:rows
+    let cells = map(copy(fields), 'substitute(v:val, "|", "\\\\|", "g")')
+    call extend(cells, repeat([''], ncols - len(cells)))
+    call add(lines, s:join('', cells))
+  endfor
+  call insert(lines, s:join('', repeat(['---'], ncols)), 1)
+  return mdtable#align_lines(lines)
+endfunction
+
+" Return the table converted from CSV lines with separator sep. Blank lines
+" are skipped and a '\r' at the end of a line is removed.
+function! mdtable#csv_to_lines(lines, sep) abort
+  return mdtable#from_rows(map(s:data_lines(a:lines),
+        \ 'mdtable#parse_csv_line(v:val, a:sep)'))
+endfunction
+
+" Return the table converted from TSV lines, like mdtable#csv_to_lines().
+function! mdtable#tsv_to_lines(lines) abort
+  return mdtable#from_rows(map(s:data_lines(a:lines),
+        \ 'mdtable#parse_tsv_line(v:val)'))
+endfunction
+
+function! s:data_lines(lines) abort
+  let lines = map(copy(a:lines), 'substitute(v:val, "\r$", "", "")')
+  return filter(lines, 'v:val !~# s:BLANK_PAT')
+endfunction
+
+" Return [first, last] line numbers of the block of non-blank lines around
+" line lnum, or [0, 0] if lnum is blank.
+function! s:paragraph(lnum) abort
+  if getline(a:lnum) =~# s:BLANK_PAT
+    return [0, 0]
+  endif
+  let first = a:lnum
+  while first > 1 && getline(first - 1) !~# s:BLANK_PAT
+    let first -= 1
+  endwhile
+  let last = a:lnum
+  let n = line('$')
+  while last < n && getline(last + 1) !~# s:BLANK_PAT
+    let last += 1
+  endwhile
+  return [first, last]
+endfunction
+
+" Convert lines line1 to line2 with Func, which takes and returns a list of
+" lines. If range is 0, the block of non-blank lines around the cursor is
+" converted instead.
+function! s:convert(line1, line2, range, Func) abort
+  if !&modifiable
+    call s:error("Cannot change the buffer: 'modifiable' is off")
+    return
+  endif
+  let [first, last] = a:range ? [a:line1, a:line2] : s:paragraph(line('.'))
+  let lines = first == 0 ? [] : getline(first, last)
+  try
+    let new = a:Func(lines)
+  catch /^mdtable: /
+    call s:error(v:exception[9:])
+    return
+  endtry
+  if empty(new)
+    call s:warn('No data to convert')
+    return
+  endif
+  call s:replace(first, lines, new, 0, [first, 1])
+endfunction
+
+" :MdTableFromCSV. sep is the separator; empty means ','.
+function! mdtable#from_csv(line1, line2, range, sep) abort
+  let sep = empty(a:sep) ? ',' : a:sep
+  if strchars(sep) != 1 || sep =~# '["\r\n]'
+    call s:error('The separator must be one character other than ''"''')
+    return
+  endif
+  call s:convert(a:line1, a:line2, a:range,
+        \ {lines -> mdtable#csv_to_lines(lines, sep)})
+endfunction
+
+" :MdTableFromTSV.
+function! mdtable#from_tsv(line1, line2, range) abort
+  call s:convert(a:line1, a:line2, a:range, function('mdtable#tsv_to_lines'))
 endfunction
 
 " Return 1 if line lnum is inside a fenced code block (CommonMark rules:

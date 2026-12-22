@@ -1,4 +1,4 @@
-*mdtable.txt*	Align and compact Markdown tables
+*mdtable.txt*	Align, compact and create Markdown tables
 
 ==============================================================================
 CONTENTS						*mdtable-contents*
@@ -10,16 +10,19 @@ CONTENTS						*mdtable-contents*
   5. Tables			|mdtable-tables|
   6. Aligning			|mdtable-align|
   7. Compacting			|mdtable-compact|
-  8. Auto-align			|mdtable-auto-align|
-  9. Limitations		|mdtable-limitations|
+  8. Converting from CSV and TSV	|mdtable-convert|
+  9. Auto-align			|mdtable-auto-align|
+ 10. Limitations		|mdtable-limitations|
 
 ==============================================================================
 1. Introduction					*mdtable* *mdtable-introduction*
 
-mdtable aligns and compacts Markdown tables.
+mdtable aligns and compacts Markdown tables, and creates them from CSV and
+TSV data.
 
 - Align: line up the "|" characters so that a table is easy to read.
 - Compact: remove extra spaces so that Git diffs stay small.
+- Convert: turn CSV or TSV data into an aligned table.
 - Auto-align: align the table when leaving Insert mode (opt-in).
 
 Requirements: Vim 8.2 or later, or Neovim. No external commands or other
@@ -51,6 +54,28 @@ character of a cell's text:
 
 Registers, the search pattern and options are not changed.
 
+							*:MdTableFromCSV*
+:[range]MdTableFromCSV [{sep}]
+			Convert CSV lines to a table. {sep} is the field
+			separator, a single character; default ",". A '"'
+			cannot be given, as it starts a comment. See
+			|mdtable-convert|.
+
+							*:MdTableFromTSV*
+:[range]MdTableFromTSV	Convert tab-separated lines to a table. See
+			|mdtable-convert|.
+
+Without [range], these convert the block of contiguous non-blank lines around
+the cursor. A line is blank if it is empty or contains only spaces and tabs.
+If there is nothing to convert, a warning is shown and the buffer is left
+unchanged. In a buffer where 'modifiable' is off, when {sep} is not a single
+character other than '"', or when the data cannot be converted, a one-line
+error message is shown and nothing else happens.
+
+A single |u| undoes the conversion. The cursor is put at the start of the
+first line of the table. Registers, the search pattern and options are not
+changed.
+
 ==============================================================================
 3. Mappings						*mdtable-mappings*
 
@@ -62,9 +87,23 @@ No key mappings are defined by default. Map these to keys of your choice:
 						*<Plug>(mdtable-compact)*
 <Plug>(mdtable-compact)	Normal mode: same as |:MdTableCompact|.
 
+						*<Plug>(mdtable-from-csv)*
+<Plug>(mdtable-from-csv)
+			Normal mode: same as |:MdTableFromCSV| without a
+			range or {sep}.
+			Visual mode: convert the selected lines, with ",".
+
+						*<Plug>(mdtable-from-tsv)*
+<Plug>(mdtable-from-tsv)
+			Normal mode: same as |:MdTableFromTSV| without a
+			range.
+			Visual mode: convert the selected lines.
+
 Example: >
 	nmap <leader>t <Plug>(mdtable-align)
 	nmap <leader>T <Plug>(mdtable-compact)
+	nmap <leader>c <Plug>(mdtable-from-csv)
+	xmap <leader>c <Plug>(mdtable-from-csv)
 <
 ==============================================================================
 4. Options						*mdtable-options*
@@ -152,7 +191,48 @@ The example in |mdtable-align| becomes: >
 Compacting and then aligning gives the same result as aligning directly.
 
 ==============================================================================
-8. Auto-align						*mdtable-auto-align*
+8. Converting from CSV and TSV				*mdtable-convert*
+
+|:MdTableFromCSV| and |:MdTableFromTSV| replace lines of delimited data with
+an aligned table (|mdtable-align|). The table is not indented.
+
+Each non-blank line is one row; blank lines are skipped, and a "\r" at the
+end of a line is removed. The first row is the header. A delimiter row of
+"---" cells is added after it, so every column is left-aligned.
+
+CSV fields ~
+Fields follow RFC 4180, with {sep} in place of ",":
+- A field that starts with '"' is quoted: it runs to the next '"' that is
+  not doubled, and may contain {sep}. '""' inside it is one '"'.
+- Text between the closing '"' and the next {sep} is kept as it is.
+- A '"' anywhere else is an ordinary character.
+- A quoted field that is not closed on its line is an error: fields that
+  span lines are not supported.
+
+TSV fields ~
+Fields are separated by tabs. Quotes have no special meaning.
+
+Cells ~
+- Every row gets as many cells as the longest row; missing cells are empty.
+- Each "|" in a field becomes "\|".
+- Spaces and tabs at both ends of a field are stripped, as for any cell
+  (|mdtable-tables|).
+
+Example: >
+	Name,Price,Note
+	apple,100,"red, sweet"
+	"say ""hi""",5,a|b
+	banana,,
+<
+becomes: >
+	| Name     | Price | Note       |
+	| -------- | ----- | ---------- |
+	| apple    | 100   | red, sweet |
+	| say "hi" | 5     | a\|b       |
+	| banana   |       |            |
+<
+==============================================================================
+9. Auto-align						*mdtable-auto-align*
 
 When |g:mdtable_auto_align| is 1, the table under the cursor is aligned when
 leaving Insert mode in a buffer whose 'filetype' is exactly "markdown".
@@ -172,11 +252,19 @@ alignment. If Insert mode did not change the buffer, |u| undoes only the
 alignment.
 
 ==============================================================================
-9. Limitations						*mdtable-limitations*
+10. Limitations						*mdtable-limitations*
 
 - Tables inside blockquotes (">") and tables whose rows do not start with
   "|" are not recognized.
 - Fences inside blockquotes or list items are not recognized as fenced code
   blocks by |mdtable-auto-align|.
+- |mdtable-convert|:
+  - Quoted CSV fields that span lines are not supported.
+  - The first row is always the header; data without a header row cannot be
+    converted as it is.
+  - Quoted TSV fields are not unquoted.
+  - Spaces and tabs at both ends of a field are lost.
+  - A field that contains "\|" becomes "\\|", which GitHub Flavored Markdown
+    may treat as a cell separator.
 
  vim:tw=78:ts=8:noet:ft=help:norl:
