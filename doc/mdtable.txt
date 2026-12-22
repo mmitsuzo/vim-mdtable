@@ -58,8 +58,9 @@ Registers, the search pattern and options are not changed.
 :[range]MdTableFromCSV [{sep}]
 			Convert CSV lines to a table. {sep} is the field
 			separator, a single character; default ",". A '"'
-			cannot be given, as it starts a comment. See
-			|mdtable-convert|.
+			cannot be given, as it starts a comment. For "|",
+			type "\|": a bare "|" ends the command (|:bar|), so
+			":MdTableFromCSV |" uses ",". See |mdtable-convert|.
 
 							*:MdTableFromTSV*
 :[range]MdTableFromTSV	Convert tab-separated lines to a table. See
