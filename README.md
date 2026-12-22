@@ -1,9 +1,11 @@
 # vim-mdtable
 
-A Vim plugin that aligns and compacts Markdown tables.
+A Vim plugin that aligns and compacts Markdown tables, and creates them from
+CSV and TSV data.
 
 - **Align**: line up the `|` characters so that tables are easy to read.
 - **Compact**: remove extra spaces so that Git diffs stay small.
+- **Convert**: turn CSV or TSV data into an aligned table.
 - **Auto-align**: align the table when leaving Insert mode (opt-in).
 
 Full-width characters (such as Japanese) are aligned correctly.
@@ -33,6 +35,11 @@ Plug 'mmitsuzo/vim-mdtable'
 |---|---|
 | `:MdTableAlign` | Align the table under the cursor |
 | `:MdTableCompact` | Compact the table under the cursor |
+| `:[range]MdTableFromCSV [sep]` | Convert CSV lines to a table (`sep` defaults to `,`) |
+| `:[range]MdTableFromTSV` | Convert tab-separated lines to a table |
+
+Without a range, the conversion commands work on the block of non-blank lines
+around the cursor.
 
 No key mappings are defined by default. Map the `<Plug>` mappings to keys of
 your choice, for example:
@@ -40,7 +47,11 @@ your choice, for example:
 ```vim
 nmap <leader>t <Plug>(mdtable-align)
 nmap <leader>T <Plug>(mdtable-compact)
+nmap <leader>c <Plug>(mdtable-from-csv)
+xmap <leader>c <Plug>(mdtable-from-csv)
 ```
+
+`<Plug>(mdtable-from-tsv)` works the same way for TSV.
 
 To align tables automatically when leaving Insert mode in Markdown buffers:
 
@@ -82,6 +93,40 @@ After `:MdTableCompact` on the input:
 | c |
 ```
 
+CSV input:
+
+```
+Name,Price,Note
+apple,100,"red, sweet"
+"say ""hi""",5,a|b
+banana,,
+```
+
+After `:MdTableFromCSV`:
+
+```
+| Name     | Price | Note       |
+| -------- | ----- | ---------- |
+| apple    | 100   | red, sweet |
+| say "hi" | 5     | a\|b       |
+| banana   |       |            |
+```
+
+## Limitations
+
+- Tables inside blockquotes (`>`) and tables whose rows do not start with `|`
+  are not recognized.
+- Auto-align does not recognize fenced code blocks inside blockquotes or list
+  items.
+- Converting from CSV/TSV:
+  - Quoted CSV fields that span lines are not supported (an error is shown
+    and the buffer is left unchanged).
+  - The first row is always the header.
+  - Quotes in TSV have no special meaning.
+  - Spaces and tabs at both ends of a field are stripped.
+
+See `:help mdtable-limitations` for the full list.
+
 ## Running the tests
 
 The tests use Vim's built-in `assert_*()` functions. Each command runs them on
@@ -103,7 +148,8 @@ powershell -File test/run.ps1   # Windows
 - Real-time formatting on each `|` typed.
 - Moving between cells, and cell text objects.
 - Adding, deleting or swapping columns.
-- Converting from CSV.
+- **CSV/TSV conversion**: quoted CSV fields that span lines (for example,
+  turning the line breaks into `<br>`), and data without a header row.
 
 ## Acknowledgements
 
