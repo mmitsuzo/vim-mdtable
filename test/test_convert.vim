@@ -139,6 +139,18 @@ function! Test_command_separator_argument() abort
         \ getline(1, '$'))
 endfunction
 
+function! Test_command_pipe_separator() abort
+  " '\|' gives '|' as the separator.
+  call s:setup(['a|b', '1|2'], 1)
+  MdTableFromCSV \|
+  call assert_equal(['| a   | b   |', '| --- | --- |', '| 1   | 2   |'],
+        \ getline(1, '$'))
+  " A bare '|' ends the command, so the default ',' is used.
+  call s:setup(['a|b', '1|2'], 1)
+  execute 'MdTableFromCSV |'
+  call assert_equal(['| a\|b |', '| ---- |', '| 1\|2 |'], getline(1, '$'))
+endfunction
+
 function! Test_command_bad_separator() abort
   " '"' starts a comment after a -bar command, so it is tested directly.
   for cmd in ['MdTableFromCSV ab', 'call mdtable#from_csv(1, 1, 1, ''"'')']

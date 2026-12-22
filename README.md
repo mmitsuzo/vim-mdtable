@@ -155,3 +155,7 @@ powershell -File test/run.ps1   # Windows
 
 This plugin was developed with the assistance of Claude Code.
 
+## License
+
+MIT License. See [LICENSE](LICENSE).
+
