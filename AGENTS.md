@@ -70,6 +70,7 @@ These are not obvious from the code or the help file.
 
 - If something is not covered by `doc/mdtable.txt`, or the documentation contradicts itself or the code, ask instead of guessing.
 - Commit only when the user asks.
+- Never commit directly to `main`. Make every change on a new branch and open a pull request. Merge it only when the owner asks for it.
 - End every commit message you write with a `Co-Authored-By:` trailer for Claude.
 
 ## Out of scope for now
